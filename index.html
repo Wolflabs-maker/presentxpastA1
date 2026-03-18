@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WOLF LABS: Classroom OS - A1 Emerald Elite</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- React & ReactDOM (Version 18) -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        void: '#020617',       
+                        glass: 'rgba(16, 185, 129, 0.03)', 
+                        glassHover: 'rgba(16, 185, 129, 0.08)',
+                        border: 'rgba(16, 185, 129, 0.2)', 
+                        primary: '#10b981',    
+                        accent: '#06b6d4',     
+                        success: '#34d399',    
+                        warning: '#f59e0b',    
+                        danger: '#ef4444',     
+                        stt: '#fbbf24'         
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                        serif: ['Merriweather', 'Georgia', 'serif']
+                    },
+                    animation: {
+                        'spin-slow': 'spin 8s linear infinite',
+                        'pulse-glow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(16,185,129,0.3); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(16,185,129,0.6); }
+        
+        .glass-panel {
+            background: rgba(2, 44, 34, 0.4); 
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(16, 185, 129, 0.15);
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.5);
+        }
+        
+        .hide-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+        .hide-scroll::-webkit-scrollbar { display: none; }
+
+        .reading-text p { margin-bottom: 1.5rem; line-height: 1.8; font-size: 1.1rem; }
+        .reading-text p:first-of-type::first-letter { font-size: 3.5rem; float: left; margin-right: 0.5rem; line-height: 1; color: #10b981; font-weight: bold; }
+        
+        @keyframes pulse-stt {
+            0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.3); }
+            70% { box-shadow: 0 0 0 15px rgba(251, 191, 36, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); }
+        }
+        .stt-glow { animation: pulse-stt 2s infinite; }
+
+        /* Audio Spectrum Animation */
+        @keyframes eq {
+            0% { transform: scaleY(0.1); }
+            50% { transform: scaleY(1); }
+            100% { transform: scaleY(0.1); }
+        }
+        .eq-bar {
+            width: 8px;
+            background-color: #10b981;
+            border-radius: 4px;
+            animation: eq 1.2s ease-in-out infinite;
+            transform-origin: bottom;
+        }
+        .eq-paused .eq-bar { animation-play-state: paused; transform: scaleY(0.1); }
+    </style>
+</head>
+<body class="bg-void text-gray-100 overflow-hidden font-sans antialiased selection:bg-primary/30">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // ==========================================
+        // EXTENDED DATA SOURCE (1 HOUR CLASS CONTENT - A1)
+        // ==========================================
+
+        const DB = {
+            icebreaker: [
+                { q: "What time do you usually wake up on Mondays?", followUp: "STT: What time did you wake up TODAY?", starter: "I usually wake up at... but today I woke up at..." },
+                { q: "What is your favorite breakfast?", followUp: "STT: What did you eat yesterday?", starter: "I love to eat... but yesterday I ate..." },
+                { q: "Do you usually watch TV on weekends?", followUp: "STT: Did you watch a movie last weekend? What movie?", starter: "Yes, I usually watch... Last weekend, I watched..." },
+                { q: "Where do you usually go after work/school?", followUp: "STT: Did you go straight home yesterday?", starter: "I usually go to... Yesterday, I went to..." }
+            ],
+            conceptTheory: {
+                title: "The Time Machine",
+                steps: [
+                    { icon: "fa-calendar-day", title: "Present Simple", text: "Used for habits and daily routines. Trigger words: usually, every day, always. Example: 'I GO to work.'" },
+                    { icon: "fa-history", title: "Past Simple", text: "Used for finished actions in the past. Trigger words: yesterday, last night. Example: 'I WENT to the park.'" },
+                    { icon: "fa-exchange-alt", title: "The Transformation", text: "Regular verbs add -ED (play → played). Irregular verbs change completely (eat → ate, see → saw)." }
+                ],
+                sttPrompt: "🗣️ PAIR WORK: Tell your partner 1 thing you do EVERY DAY, and 1 thing you did YESTERDAY.",
+                starter: "Every day I [verb]... but yesterday I [past verb]..."
+            },
+            vocabMatch: [
+                { q: "What is the past of GO?", answer: "Went", options: ["Goes", "Went", "Goed", "Gone"], followUp: "🗣️ STT: Where did you go last weekend?", starter: "Last weekend, I went to..." },
+                { q: "What is the past of EAT?", answer: "Ate", options: ["Eated", "Ate", "Eats", "Oat"], followUp: "🗣️ STT: What did you eat for dinner yesterday?", starter: "Yesterday for dinner, I ate..." },
+                { q: "What is the past of WATCH?", answer: "Watched", options: ["Watches", "Watch", "Watched", "Seeing"], followUp: "🗣️ STT: Did you watch YouTube yesterday?", starter: "Yes, I watched... / No, I didn't watch..." },
+                { q: "What is the past of SEE?", answer: "Saw", options: ["Seed", "Saw", "Seen", "Looked"], followUp: "🗣️ STT: Did you see your friends this week?", starter: "Yes, I saw my friends on... / No, I didn't see..." },
+                { q: "What is the past of HAVE?", answer: "Had", options: ["Haved", "Has", "Had", "Having"], followUp: "🗣️ STT: Did you have a good day yesterday?", starter: "Yes, I had a good day because... / No, I had a bad day..." },
+                { q: "What is the past of DRINK?", answer: "Drank", options: ["Drinked", "Drunk", "Drank", "Drinks"], followUp: "🗣️ STT: What did you drink this morning?", starter: "This morning, I drank..." }
+            ],
+            reading: {
+                title: "Anna's Crazy Weekend",
+                subtitle: "Routine vs. Reality",
+                article: `Anna is a teacher. Every day, she wakes up at 7:00 AM. She drinks coffee, eats an apple, and goes to school. She loves her routine because it is very quiet and simple.\n\nBut last Saturday was completely different! Anna didn't wake up at 7:00 AM. She woke up at 11:00 AM! She didn't drink coffee. She drank a big glass of orange juice and ate cold pizza for breakfast.\n\nIn the afternoon, she didn't go to the supermarket. She went to a loud rock concert with her friends. They danced, sang songs, and had an amazing time. Anna loves her quiet routine, but she loved her crazy weekend too!`,
+                pairWork: "🗣️ DISCUSSION: Is your weekend usually quiet like Anna's routine, or crazy like her Saturday?",
+                starter: "My weekend is usually... Last weekend, I...",
+                questions: [
+                    { q: "What does Anna usually drink every day?", answer: "Coffee", options: ["Orange juice", "Coffee", "Tea", "Water"] },
+                    { q: "What did Anna eat for breakfast last Saturday?", answer: "Pizza", options: ["An apple", "Pizza", "A sandwich", "Eggs"] },
+                    { q: "Where did Anna go on Saturday afternoon?", answer: "To a rock concert", options: ["To school", "To the park", "To a rock concert", "To the supermarket"] },
+                    { q: "Did Anna like her crazy weekend?", answer: "Yes, she had an amazing time", options: ["No, it was too loud", "Yes, she had an amazing time", "No, she missed school", "The text doesn't say"] }
+                ]
+            },
+            audioLog: {
+                title: "The Witness Report",
+                subtitle: "Audio Intercept 04A",
+                transcript: "DETECTIVE: Tell me exactly what happened yesterday.\n\nWITNESS: Well, I usually go to the park at 5 PM. But yesterday, it rained. So, I didn't go to the park. I went to the coffee shop on Main Street. I drank a cappuccino and read my book. Suddenly, I saw a strange man. He didn't order coffee. He looked at his watch, took a small black bag from the table, and ran out very fast!",
+                sttPrompt: "🗣️ STT: Have you ever seen something strange in the street? What happened?",
+                starter: "Yes! One day I was in the street and I saw...",
+                questions: [
+                    { q: "Why didn't the witness go to the park yesterday?", answer: "Because it rained.", options: ["Because he was tired.", "Because it rained.", "Because the park was closed.", "Because he saw a man."] },
+                    { q: "What did the strange man take?", answer: "A small black bag.", options: ["A cappuccino.", "A book.", "A small black bag.", "A watch."] }
+                ]
+            },
+            grammarQuiz: [
+                { q: "I usually ___ coffee, but yesterday I ___ tea.", answer: "drink / drank", options: ["drink / drank", "drank / drink", "drink / drinked", "drinks / drank"], followUp: "🗣️ STT: Do you prefer coffee or tea?", starter: "I prefer... because..." },
+                { q: "Every Friday we ___ pizza, but last Friday we ___ sushi.", answer: "eat / ate", options: ["ate / eat", "eat / eated", "eat / ate", "eats / ate"], followUp: "🗣️ STT: What is your favorite food for Friday night?", starter: "My favorite food is..." },
+                { q: "She ___ to the gym every day, but yesterday she ___ to the cinema.", answer: "goes / went", options: ["go / went", "goes / went", "goes / goed", "went / goes"], followUp: "🗣️ STT: Did you go to the gym this week?", starter: "Yes, I went to the gym on... / No, I didn't go..." },
+                { q: "I usually ___ my friends on Saturday, but last week I ___ them on Sunday.", answer: "see / saw", options: ["saw / see", "see / saw", "sees / saw", "see / seed"], followUp: "🗣️ STT: When do you usually see your friends?", starter: "I usually see my friends on..." },
+                { q: "Normally, he ___ up at 8 AM, but today he ___ up at 10 AM.", answer: "wakes / woke", options: ["wake / woke", "wakes / woke", "woke / wakes", "wakes / waked"], followUp: "🗣️ STT: What is the perfect time to wake up on a Sunday?", starter: "On Sundays, I love to wake up at..." }
+            ],
+            diary: {
+                title: "Digital Diary Entry",
+                prompt: "Write a short diary entry about what you did yesterday. You must use at least 3 verbs in the PAST SIMPLE.",
+                minLength: 15, // words
+                sttFollowUp: "🗣️ STT: Read your diary entry out loud to your partner!"
+            },
+            dilemma: [
+                { statement: "Weekends are always better than weekdays.", agreeStarter: "I agree. On weekends I don't work, so I...", disagreeStarter: "I disagree. My weekdays are good because I..." },
+                { statement: "Staying at home and watching a movie is better than going out to a loud party.", agreeStarter: "I agree. Staying at home is relaxing. I usually...", disagreeStarter: "I disagree. Going out is fun! Last time I went out, I..." },
+                { statement: "Waking up early (6 AM) makes you a more productive person.", agreeStarter: "I agree. When I wake up early, I usually...", disagreeStarter: "I disagree. I am a night person. Yesterday I went to sleep at..." }
+            ],
+            roleplay: [
+                { 
+                    title: "The Detective & The Suspect", 
+                    context: "A detective is investigating a bank robbery that happened yesterday at 3 PM.",
+                    roleA: { name: "The Detective", desc: "You ask questions about routines and what happened yesterday.", starter: "Where do you usually go on Sundays? Where did you go yesterday at 3 PM?" },
+                    roleB: { name: "The Suspect", desc: "You must answer the questions. You need a good alibi (excuse).", starter: "I usually go to the supermarket. But yesterday at 3 PM, I was at the park. I ate..." }
+                },
+                { 
+                    title: "The Jealous Friend", 
+                    context: "Your friend went to a great party yesterday, but didn't invite you.",
+                    roleA: { name: "The Angry Friend", desc: "You are sad. You ask what they did at the party.", starter: "Why didn't you invite me? What did you eat? Who did you see?" },
+                    roleB: { name: "The Party Goer", desc: "You explain that the party was boring (to make them feel better).", starter: "Sorry! The party was bad. I ate cold pizza and I didn't dance." }
+                }
+            ]
+        };
+
+        const MODULES = [
+            { id: 'icebreaker', title: 'System Boot', subtitle: 'Warm-up Protocol', type: 'icebreaker', data: DB.icebreaker },
+            { id: 'conceptTheory', title: 'Grammar Core', subtitle: 'Then & Now', type: 'concept', data: DB.conceptTheory },
+            { id: 'vocab', title: 'Verb Matrix', subtitle: 'Past Forms Audit', type: 'quiz', data: DB.vocabMatch },
+            { id: 'reading', title: 'Core Document', subtitle: 'Reading Comprehension', type: 'reading', data: DB.reading },
+            { id: 'grammar', title: 'Time Detective', subtitle: 'Tense Mixing', type: 'quiz', data: DB.grammarQuiz },
+            { id: 'audiolog', title: 'Audio Intercept', subtitle: 'Listening Simulation', type: 'audio', data: DB.audioLog },
+            { id: 'diary', title: 'The Database', subtitle: 'Writing Entry', type: 'diary', data: DB.diary },
+            { id: 'dilemma', title: 'The Dilemma Board', subtitle: 'Agree or Disagree', type: 'dilemma', data: DB.dilemma },
+            { id: 'roleplay', title: 'Roleplay Arena', subtitle: 'Pair Negotiation', type: 'roleplay', data: DB.roleplay }
+        ];
+
+        // ==========================================
+        // ELEGANT UI COMPONENTS & BRANDING
+        // ==========================================
+
+        const WolfLogo = () => (
+            <div className="flex items-center gap-2">
+                <i className="fas fa-layer-group text-primary text-xl"></i>
+                <h1 className="text-xl md:text-2xl font-black tracking-widest uppercase m-0 p-0 leading-none">
+                    <span className="text-white">WOLF </span>
+                    <span className="text-primary">LABS</span>
+                </h1>
+            </div>
+        );
+
+        const SectionHeader = ({ title, subtitle, progress }) => (
+            <div className="flex justify-between items-end mb-10 w-full">
+                <div>
+                    <p className="text-primary text-xs font-bold uppercase tracking-[0.2em] mb-2">{subtitle}</p>
+                    <h2 className="text-3xl md:text-4xl font-light tracking-tight text-white">{title}</h2>
+                </div>
+                {progress && (
+                    <div className="text-right hidden sm:block">
+                        <span className="text-gray-500 font-mono text-sm border border-border px-3 py-1 rounded-full">{progress}</span>
+                    </div>
+                )}
+            </div>
+        );
+
+        // --- MODULE COMPONENTS ---
+
+        const TeacherGuide = ({ onStartClass }) => (
+            <div className="absolute inset-0 z-[100] bg-void flex flex-col items-center justify-center p-8 animate-in fade-in duration-500">
+                <div className="absolute top-0 w-full h-1 bg-gradient-to-r from-primary via-stt to-accent"></div>
+                <div className="max-w-4xl w-full glass-panel p-12 rounded-3xl relative overflow-hidden shadow-2xl border-t-4 border-primary">
+                    <div className="absolute top-[-50px] right-[-50px] w-64 h-64 bg-primary/10 blur-3xl rounded-full"></div>
+                    
+                    <div className="flex items-center justify-between mb-10 border-b border-border pb-6">
+                        <WolfLogo />
+                        <p className="text-stt font-mono text-sm uppercase font-bold px-3 py-1 bg-stt/10 rounded-full border border-stt/30">Instructor Protocol Active</p>
+                    </div>
+
+                    <h2 className="text-4xl font-light text-white mb-6">Classroom OS: Emerald Elite</h2>
+                    <p className="text-gray-400 text-lg mb-8 leading-relaxed max-w-2xl">
+                        Designed for <b>A1/A1+</b>. This 60-90 minute interactive suite forces students to fluidly switch between <b>Present Simple (Routines)</b> and <b>Past Simple (Finished Events)</b>.
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                        <div className="bg-black/40 p-6 rounded-2xl border border-primary/20 hover:border-primary/50 transition-colors">
+                            <i className="fas fa-bullhorn text-3xl text-stt mb-4 drop-shadow-md"></i>
+                            <h3 className="text-white font-bold mb-2">80% STT Driven</h3>
+                            <p className="text-sm text-gray-400">Drills stop upon success, revealing amber "Speaking Starters" to enforce live pair conversation.</p>
+                        </div>
+                        <div className="bg-black/40 p-6 rounded-2xl border border-primary/20 hover:border-primary/50 transition-colors">
+                            <i className="fas fa-keyboard text-3xl text-primary mb-4 drop-shadow-md"></i>
+                            <h3 className="text-white font-bold mb-2">Live Diary Task</h3>
+                            <p className="text-sm text-gray-400">Features a brand new digital typing module where students write their past routines directly into the system.</p>
+                        </div>
+                        <div className="bg-black/40 p-6 rounded-2xl border border-primary/20 hover:border-primary/50 transition-colors">
+                            <i className="fas fa-wave-square text-3xl text-accent mb-4 drop-shadow-md"></i>
+                            <h3 className="text-white font-bold mb-2">Audio Intercept</h3>
+                            <p className="text-sm text-gray-400">Simulated listening exercise featuring a live spectrogram animation to boost engagement.</p>
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end border-t border-border pt-8">
+                        <button onClick={onStartClass} className="px-10 py-4 bg-primary text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-success shadow-[0_0_30px_rgba(16,185,129,0.3)] transition-all flex items-center gap-3 hover:scale-105">
+                            Boot Classroom OS <i className="fas fa-power-off"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+
+        const IcebreakerModule = ({ data, moduleInfo, onComplete, onXP }) => {
+            const [currentQ, setCurrentQ] = useState(data[0]);
+            const handleRandomize = () => setCurrentQ(data[Math.floor(Math.random() * data.length)]);
+
+            return (
+                <div className="flex flex-col h-full animate-in fade-in duration-700 max-w-4xl mx-auto w-full justify-center items-center text-center">
+                    <p className="text-primary text-xs font-bold uppercase tracking-[0.2em] mb-4"><i className="fas fa-fire mr-2"></i> {moduleInfo.subtitle}</p>
+                    <h2 className="text-4xl md:text-5xl font-light tracking-tight text-white mb-12 drop-shadow-lg">Class Connection</h2>
+                    
+                    <div className="w-full flex flex-col gap-6 mb-10">
+                        <div className="glass-panel p-10 md:p-12 rounded-3xl w-full relative overflow-hidden group min-h-[200px] flex items-center justify-center border-t-2 border-primary">
+                            <div className="absolute top-0 w-full h-1 bg-gradient-to-r from-primary via-accent to-primary opacity-50"></div>
+                            <h3 className="text-3xl md:text-4xl font-light leading-relaxed text-gray-100 transition-all duration-300">"{currentQ.q}"</h3>
+                        </div>
+                        <div className="bg-stt/10 border border-stt/30 p-8 rounded-2xl stt-glow flex flex-col items-center">
+                            <p className="text-white font-bold text-xl mb-4">{currentQ.followUp}</p>
+                            <div className="bg-void/80 px-6 py-4 rounded-xl border border-stt/20 w-full max-w-lg shadow-inner">
+                                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold mb-1">Speaking Starter</p>
+                                <p className="text-stt font-mono text-lg italic">"{currentQ.starter}"</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap justify-center gap-4">
+                        <button onClick={handleRandomize} className="px-8 py-4 border border-border text-gray-300 text-sm font-bold uppercase tracking-widest rounded-full hover:bg-white hover:text-void transition-all shadow-lg">
+                            <i className="fas fa-random mr-2"></i> Randomize
+                        </button>
+                        <button onClick={() => { onXP(50); onComplete(); }} className="px-8 py-4 bg-primary text-void text-sm font-bold uppercase tracking-widest rounded-full shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:bg-success hover:scale-105 transition-all">
+                            Proceed <i className="fas fa-arrow-right ml-2"></i>
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const ConceptModule = ({ data, moduleInfo, onComplete, onXP }) => {
+            const [step, setStep] = useState(0);
+            const isDone = step >= data.steps.length;
+
+            return (
+                <div className="flex flex-col h-full animate-in fade-in duration-700 max-w-5xl mx-auto w-full justify-center">
+                    <SectionHeader title={moduleInfo.title} subtitle={moduleInfo.subtitle} progress={`Data Set 0${Math.min(step + 1, data.steps.length)} / 0${data.steps.length}`} />
+                    
+                    {!isDone ? (
+                        <div className="flex-1 flex items-center justify-center mb-10">
+                            <div className="glass-panel p-12 rounded-3xl w-full max-w-2xl text-center relative overflow-hidden border-t-4 border-t-primary animate-in zoom-in-95 duration-300 shadow-2xl">
+                                <div className="w-24 h-24 mx-auto bg-primary/20 rounded-full flex items-center justify-center mb-8 border border-primary/30 shadow-[0_0_30px_rgba(16,185,129,0.2)]">
+                                    <i className={`fas ${data.steps[step].icon} text-5xl text-primary`}></i>
+                                </div>
+                                <h3 className="text-3xl font-light text-white mb-6 tracking-tight">{data.steps[step].title}</h3>
+                                <p className="text-xl text-gray-300 font-light leading-relaxed">{data.steps[step].text}</p>
+                                
+                                <div className="flex justify-center gap-3 mt-12">
+                                    {data.steps.map((_, i) => (
+                                        <div key={i} className={`h-1.5 rounded-full transition-all duration-300 ${i === step ? 'w-8 bg-primary shadow-[0_0_10px_rgba(16,185,129,0.8)]' : 'w-2 bg-gray-700'}`}></div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex-1 flex items-center justify-center mb-10 animate-in fade-in duration-500">
+                            <div className="bg-stt/10 border border-stt/40 p-12 rounded-3xl text-center max-w-2xl w-full stt-glow shadow-2xl">
+                                <i className="fas fa-comments text-5xl text-stt mb-6 drop-shadow-lg"></i>
+                                <h3 className="text-3xl font-light text-white mb-4">Pair Communication</h3>
+                                <p className="text-xl text-white font-bold leading-relaxed mb-8">{data.sttPrompt}</p>
+                                <div className="bg-void/80 px-6 py-4 rounded-xl border border-stt/20 text-left shadow-inner">
+                                    <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold mb-1">Speaking Starter</p>
+                                    <p className="text-stt font-mono text-lg italic">"{data.starter}"</p>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex justify-end">
+                        <button onClick={() => { if(!isDone) setStep(s => s + 1); else { onXP(50); onComplete(); } }} className="px-8 py-4 bg-white text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-gray-200 shadow-[0_0_20px_rgba(255,255,255,0.1)] transition-all hover:scale-105">
+                            {!isDone ? 'Next Parameter' : 'Complete Concept'} <i className="fas fa-arrow-right ml-2"></i>
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const QuizModule = ({ data, moduleInfo, onComplete, onXP }) => {
+            const [step, setStep] = useState(0);
+            const [selected, setSelected] = useState(null);
+            const [status, setStatus] = useState('idle'); // idle, correct, wrong, discuss
+
+            const handleVerify = () => {
+                if (selected === data[step].answer) {
+                    onXP(50);
+                    if (data[step].followUp) setStatus('discuss'); 
+                    else { setStatus('correct'); setTimeout(handleNext, 1200); }
+                } else {
+                    setStatus('wrong');
+                    setTimeout(() => setStatus('idle'), 1200);
+                }
+            };
+
+            const handleNext = () => {
+                if (step + 1 < data.length) { setStep(s => s + 1); setSelected(null); setStatus('idle'); } 
+                else { onComplete(); }
+            };
+
+            return (
+                <div className="flex flex-col h-full animate-in fade-in duration-700 max-w-4xl mx-auto w-full justify-center">
+                    <SectionHeader title={moduleInfo.title} subtitle={moduleInfo.subtitle} progress={`Query 0${step + 1} / 0${data.length}`} />
+                    
+                    <div className={`glass-panel p-10 rounded-3xl mb-6 transition-all duration-500 shadow-xl border-t-2 border-primary ${status === 'discuss' ? 'opacity-40 scale-95 pointer-events-none' : ''}`}>
+                        {data[step].context && <p className="text-gray-400 text-sm mb-6 italic border-l-2 border-primary pl-3">{data[step].context}</p>}
+                        <h3 className="text-2xl md:text-3xl text-white font-light leading-relaxed mb-10">
+                            {data[step].q.split('___').map((part, i, arr) => (
+                                <React.Fragment key={i}>
+                                    {part}
+                                    {i < arr.length - 1 && (
+                                        <span className={`inline-block px-4 py-1 mx-2 border-b-4 font-bold transition-colors ${selected ? 'border-primary text-primary' : 'border-gray-600 text-gray-500'} ${status==='discuss'?'border-success text-success':''}`}>{selected || 'blank'}</span>
+                                    )}
+                                </React.Fragment>
+                            ))}
+                        </h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            {data[step].options.map(opt => (
+                                <button key={opt} onClick={() => status === 'idle' && setSelected(opt)} className={`p-5 rounded-2xl text-left font-bold text-lg transition-all duration-300 ${selected === opt ? (status === 'correct' || status === 'discuss' ? 'bg-success/20 border-success text-success ring-2 ring-success shadow-[0_0_15px_rgba(52,211,153,0.3)]' : status === 'wrong' ? 'bg-danger/20 border-danger text-danger ring-2 ring-danger shadow-[0_0_15px_rgba(239,68,68,0.3)]' : 'bg-primary/20 border-primary text-primary ring-2 ring-primary shadow-[0_0_15px_rgba(16,185,129,0.3)]') : 'bg-void/50 border-border text-gray-400 hover:bg-glassHover hover:text-white'} border`}>
+                                    <span className="opacity-50 mr-4 font-mono text-sm text-primary">{String(data[step].options.indexOf(opt) + 1).padStart(2, '0')}</span>{opt}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {status === 'discuss' && (
+                        <div className="bg-stt/10 border border-stt/40 p-8 rounded-3xl mb-6 stt-glow animate-in slide-in-from-bottom-5 flex flex-col items-center shadow-2xl">
+                            <p className="text-white font-bold text-xl md:text-2xl mb-6 text-center">{data[step].followUp}</p>
+                            <div className="bg-void/80 px-6 py-4 rounded-xl border border-stt/30 w-full text-left shadow-inner">
+                                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold mb-1">Speaking Starter</p>
+                                <p className="text-stt font-mono text-xl italic">"{data[step].starter}"</p>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex justify-end">
+                        {status === 'discuss' ? (
+                            <button onClick={handleNext} className="px-8 py-4 bg-stt text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-yellow-500 shadow-[0_0_20px_rgba(251,191,36,0.4)] transition-all flex items-center gap-3 hover:scale-105">
+                                End Discussion & Next <i className="fas fa-forward"></i>
+                            </button>
+                        ) : (
+                            <button onClick={handleVerify} disabled={!selected || status !== 'idle'} className="px-8 py-4 bg-white text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-gray-200 disabled:opacity-30 transition-all flex items-center gap-3">
+                                Execute Code <i className="fas fa-check"></i>
+                            </button>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        const ReadingModule = ({ data, moduleInfo, onComplete, onXP }) => {
+            const [mode, setMode] = useState('read'); // read, pairwork, quiz
+            const [step, setStep] = useState(0);
+            const [selected, setSelected] = useState(null);
+            const [status, setStatus] = useState('idle');
+
+            const handleVerify = () => {
+                if (selected === data.questions[step].answer) {
+                    setStatus('correct'); onXP(50);
+                    setTimeout(() => {
+                        if (step + 1 < data.questions.length) { setStep(s => s + 1); setSelected(null); setStatus('idle'); } 
+                        else { onComplete(); }
+                    }, 1200);
+                } else {
+                    setStatus('wrong'); setTimeout(() => setStatus('idle'), 1200);
+                }
+            };
+
+            if (mode === 'read') {
+                return (
+                    <div className="flex flex-col h-full animate-in fade-in duration-700 max-w-4xl mx-auto w-full">
+                        <SectionHeader title={moduleInfo.title} subtitle={moduleInfo.subtitle} progress="Phase 1: Analysis" />
+                        <div className="glass-panel rounded-3xl flex-1 overflow-hidden flex flex-col mb-8 border-l-4 border-l-primary bg-void/60 shadow-2xl">
+                            <div className="p-8 border-b border-border bg-black/40 text-center relative overflow-hidden">
+                                <div className="absolute top-4 right-4 text-primary opacity-10 text-6xl transform rotate-12"><i className="fas fa-book-reader"></i></div>
+                                <h1 className="text-4xl font-serif font-bold text-white tracking-tight mb-2 relative z-10">{data.title}</h1>
+                                <p className="text-primary font-mono text-sm uppercase tracking-widest relative z-10">{data.subtitle}</p>
+                            </div>
+                            <div className="flex-1 overflow-y-auto p-10 hide-scroll reading-text text-gray-200 font-serif text-lg">
+                                {data.article.split('\n\n').map((para, i) => <p key={i}>{para}</p>)}
+                            </div>
+                        </div>
+                        <div className="flex justify-end">
+                            <button onClick={() => setMode('pairwork')} className="px-8 py-4 bg-stt text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-yellow-500 shadow-[0_0_20px_rgba(251,191,36,0.3)] transition-all hover:scale-105">
+                                Proceed to Discussion <i className="fas fa-comments ml-2"></i>
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (mode === 'pairwork') {
+                return (
+                    <div className="flex flex-col h-full animate-in zoom-in-95 duration-500 max-w-4xl mx-auto w-full justify-center text-center">
+                        <h2 className="text-4xl font-light text-white mb-10">Comprehension Check</h2>
+                        <div className="bg-stt/10 border border-stt/40 p-12 rounded-3xl w-full mb-10 stt-glow shadow-2xl">
+                            <p className="text-2xl md:text-3xl text-white font-light leading-relaxed mb-8">{data.pairWork}</p>
+                            <div className="bg-void/80 px-8 py-5 rounded-xl border border-stt/20 text-left mx-auto max-w-2xl shadow-inner">
+                                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold mb-1">Speaking Starter</p>
+                                <p className="text-stt font-mono text-xl italic">"{data.starter}"</p>
+                            </div>
+                        </div>
+                        <div className="flex justify-center">
+                            <button onClick={() => setMode('quiz')} className="px-8 py-4 bg-primary text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-success shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all hover:scale-105">
+                                Begin Data Audit <i className="fas fa-arrow-right ml-2"></i>
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="flex flex-col h-full animate-in slide-in-from-right duration-500 max-w-3xl mx-auto w-full justify-center">
+                    <SectionHeader title="Comprehension Audit" subtitle={data.title} progress={`Query 0${step + 1} / 0${data.questions.length}`} />
+                    <div className="glass-panel p-10 rounded-3xl mb-8 border-t-2 border-primary shadow-2xl">
+                        <h3 className="text-2xl text-white font-light leading-relaxed mb-8">{data.questions[step].q}</h3>
+                        <div className="flex flex-col gap-4">
+                            {data.questions[step].options.map(opt => (
+                                <button key={opt} onClick={() => status === 'idle' && setSelected(opt)} className={`p-5 rounded-xl text-left font-medium transition-all duration-300 ${selected === opt ? (status === 'correct' ? 'bg-success/20 border-success text-success ring-2 ring-success shadow-[0_0_10px_rgba(52,211,153,0.3)]' : status === 'wrong' ? 'bg-danger/20 border-danger text-danger ring-2 ring-danger shadow-[0_0_10px_rgba(239,68,68,0.3)]' : 'bg-primary/20 border-primary text-primary ring-2 ring-primary shadow-[0_0_10px_rgba(16,185,129,0.3)]') : 'bg-void/50 border-border text-gray-400 hover:bg-glassHover hover:text-white'} border`}>
+                                    <i className={`fas ${selected === opt ? (status === 'correct' ? 'fa-check-circle' : status === 'wrong' ? 'fa-times-circle' : 'fa-circle-notch fa-spin') : 'fa-circle'} mr-4 opacity-50`}></i>{opt}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="flex justify-between items-center">
+                        <button onClick={() => setMode('read')} className="text-gray-500 hover:text-white text-sm uppercase tracking-widest font-bold transition-colors"><i className="fas fa-book-open mr-2"></i> Review Text</button>
+                        <button onClick={handleVerify} disabled={!selected || status !== 'idle'} className="px-8 py-3 bg-white text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-gray-200 disabled:opacity-30 transition-all flex items-center gap-3">Verify <i className="fas fa-shield-alt"></i></button>
+                    </div>
+                </div>
+            );
+        };
+
+        // AUDIO SPECTROGRAM MODULE (Elite Feature)
+        const AudioLogModule = ({ data, moduleInfo, onComplete, onXP }) => {
+            const [isPlaying, setIsPlaying] = useState(false);
+            const [mode, setMode] = useState('listen'); // listen, pairwork, quiz
+            const [step, setStep] = useState(0);
+            const [selected, setSelected] = useState(null);
+            const [status, setStatus] = useState('idle');
+
+            useEffect(() => {
+                let timer;
+                if (isPlaying) {
+                    timer = setTimeout(() => setIsPlaying(false), 8000); 
+                }
+                return () => clearTimeout(timer);
+            }, [isPlaying]);
+
+            const handleVerify = () => {
+                if (selected === data.questions[step].answer) {
+                    setStatus('correct'); onXP(50);
+                    setTimeout(() => {
+                        if (step + 1 < data.questions.length) { setStep(s => s + 1); setSelected(null); setStatus('idle'); } 
+                        else { onComplete(); }
+                    }, 1200);
+                } else {
+                    setStatus('wrong'); setTimeout(() => setStatus('idle'), 1200);
+                }
+            };
+
+            if (mode === 'listen') {
+                return (
+                    <div className="flex flex-col h-full animate-in fade-in duration-700 max-w-4xl mx-auto w-full">
+                        <SectionHeader title={moduleInfo.title} subtitle={moduleInfo.subtitle} progress="Audio Processing" />
+                        
+                        <div className="glass-panel rounded-3xl flex-1 overflow-hidden flex flex-col mb-8 bg-void/80 shadow-2xl relative border-t-2 border-accent">
+                            {/* Animated Spectrogram Header */}
+                            <div className="p-10 border-b border-border bg-black/60 flex flex-col items-center justify-center relative overflow-hidden">
+                                <div className="absolute top-0 left-0 w-full h-full bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoNiwgMTgyLCAyMTIsIDAuMDUpIi8+PC9zdmc+')] opacity-30"></div>
+                                <div className={`flex items-end gap-1.5 h-20 mb-8 relative z-10 ${!isPlaying ? 'eq-paused' : ''}`}>
+                                    {[...Array(20)].map((_, i) => (
+                                        <div key={i} className="eq-bar shadow-[0_0_10px_rgba(16,185,129,0.8)]" style={{ animationDelay: `${(i % 7) * 0.15}s`, height: `${Math.max(15, Math.random() * 100)}%` }}></div>
+                                    ))}
+                                </div>
+                                <h1 className="text-3xl font-light text-white tracking-tight mb-4 relative z-10">{data.title}</h1>
+                                <button onClick={() => setIsPlaying(!isPlaying)} className={`relative z-10 px-8 py-3 rounded-full text-xs font-bold uppercase tracking-widest transition-all shadow-lg ${isPlaying ? 'bg-danger/20 text-danger border border-danger/50' : 'bg-primary text-void hover:bg-success hover:scale-105 shadow-[0_0_20px_rgba(16,185,129,0.4)]'}`}>
+                                    {isPlaying ? 'PAUSE INTERCEPT' : 'PLAY INTERCEPT'}
+                                </button>
+                            </div>
+                            
+                            <div className="flex-1 overflow-y-auto p-10 hide-scroll">
+                                <p className="text-gray-500 font-mono text-xs uppercase tracking-widest mb-4 flex items-center gap-2"><i className="fas fa-terminal"></i> Transcript Override:</p>
+                                <div className="text-gray-300 font-mono text-sm md:text-base leading-relaxed whitespace-pre-wrap border-l-2 border-accent/50 pl-5 bg-black/20 p-4 rounded-r-xl">
+                                    {data.transcript}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end">
+                            <button onClick={() => setMode('pairwork')} className="px-8 py-4 bg-stt text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-yellow-500 shadow-[0_0_20px_rgba(251,191,36,0.3)] transition-all hover:scale-105">
+                                Proceed to Discussion <i className="fas fa-comments ml-2"></i>
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (mode === 'pairwork') {
+                return (
+                    <div className="flex flex-col h-full animate-in zoom-in-95 duration-500 max-w-4xl mx-auto w-full justify-center text-center">
+                        <h2 className="text-4xl font-light text-white mb-10">Audio Analysis</h2>
+                        <div className="bg-stt/10 border border-stt/40 p-12 rounded-3xl w-full mb-10 stt-glow shadow-2xl">
+                            <p className="text-2xl text-white font-bold leading-relaxed mb-8">{data.sttPrompt}</p>
+                            <div className="bg-void/80 px-8 py-5 rounded-xl border border-stt/20 text-left mx-auto max-w-2xl shadow-inner">
+                                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold mb-1">Speaking Starter</p>
+                                <p className="text-stt font-mono text-xl italic">"{data.starter}"</p>
+                            </div>
+                        </div>
+                        <div className="flex justify-center">
+                            <button onClick={() => setMode('quiz')} className="px-8 py-4 bg-primary text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-success shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all hover:scale-105">
+                                Begin Data Audit <i className="fas fa-arrow-right ml-2"></i>
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="flex flex-col h-full animate-in slide-in-from-right duration-500 max-w-3xl mx-auto w-full justify-center">
+                    <SectionHeader title="Audio Audit" subtitle={data.title} progress={`Query 0${step + 1} / 0${data.questions.length}`} />
+                    <div className="glass-panel p-10 rounded-3xl mb-8 border-t-2 border-accent shadow-2xl">
+                        <h3 className="text-2xl text-white font-light leading-relaxed mb-8">{data.questions[step].q}</h3>
+                        <div className="flex flex-col gap-4">
+                            {data.questions[step].options.map(opt => (
+                                <button key={opt} onClick={() => status === 'idle' && setSelected(opt)} className={`p-5 rounded-xl text-left font-medium transition-all duration-300 ${selected === opt ? (status === 'correct' ? 'bg-success/20 border-success text-success ring-2 ring-success shadow-[0_0_10px_rgba(52,211,153,0.3)]' : status === 'wrong' ? 'bg-danger/20 border-danger text-danger ring-2 ring-danger shadow-[0_0_10px_rgba(239,68,68,0.3)]' : 'bg-primary/20 border-primary text-primary ring-2 ring-primary shadow-[0_0_10px_rgba(16,185,129,0.3)]') : 'bg-void/50 border-border text-gray-400 hover:bg-glassHover hover:text-white'} border`}>
+                                    <i className={`fas ${selected === opt ? (status === 'correct' ? 'fa-check-circle' : status === 'wrong' ? 'fa-times-circle' : 'fa-circle-notch fa-spin') : 'fa-circle'} mr-4 opacity-50`}></i>{opt}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                    <div className="flex justify-between items-center">
+                        <button onClick={() => setMode('listen')} className="text-gray-500 hover:text-white text-sm uppercase tracking-widest font-bold transition-colors"><i className="fas fa-headphones mr-2"></i> Re-listen</button>
+                        <button onClick={handleVerify} disabled={!selected || status !== 'idle'} className="px-8 py-3 bg-white text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-gray-200 disabled:opacity-30 transition-all flex items-center gap-3">Verify <i className="fas fa-shield-alt"></i></button>
+                    </div>
+                </div>
+            );
+        };
+
+        // DIGITAL DIARY MODULE (Writing Interface)
+        const DiaryModule = ({ data, moduleInfo, onComplete, onXP }) => {
+            const [text, setText] = useState("");
+            const [isSaving, setIsSaving] = useState(false);
+            const [saved, setSaved] = useState(false);
+            const wordCount = text.trim().split(/\s+/).filter(w => w.length > 0).length;
+            const isReady = wordCount >= data.minLength;
+
+            const handleSave = () => {
+                setIsSaving(true);
+                setTimeout(() => {
+                    setIsSaving(false);
+                    setSaved(true);
+                    onXP(300);
+                }, 2500);
+            };
+
+            if (saved) {
+                return (
+                    <div className="flex flex-col h-full animate-in zoom-in-95 duration-500 max-w-4xl mx-auto w-full justify-center text-center">
+                        <div className="w-28 h-28 rounded-full bg-success/20 border-2 border-success flex items-center justify-center mx-auto mb-8 text-success text-5xl shadow-[0_0_50px_rgba(52,211,153,0.4)]">
+                            <i className="fas fa-database"></i>
+                        </div>
+                        <h2 className="text-4xl md:text-5xl font-light text-white mb-10 tracking-tight">Data Log Saved</h2>
+                        <div className="bg-stt/10 border border-stt/40 p-12 rounded-3xl w-full mb-10 stt-glow shadow-2xl">
+                            <p className="text-2xl md:text-3xl text-white font-bold leading-relaxed mb-6">{data.sttFollowUp}</p>
+                            <p className="text-gray-400 italic text-sm border-t border-stt/20 pt-4 mt-4 inline-block">Read exactly what you typed to your partner.</p>
+                        </div>
+                        <div className="flex justify-center">
+                            <button onClick={onComplete} className="px-10 py-4 bg-white text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-gray-200 transition-all hover:scale-105 shadow-xl">
+                                Proceed to Next Module <i className="fas fa-arrow-right ml-2"></i>
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="flex flex-col h-full animate-in fade-in duration-700 max-w-4xl mx-auto w-full">
+                    <SectionHeader title={moduleInfo.title} subtitle={moduleInfo.subtitle} />
+                    
+                    <div className="glass-panel p-8 md:p-10 rounded-3xl flex-1 flex flex-col relative overflow-hidden border-t-4 border-t-primary mb-8 shadow-2xl">
+                        <div className="flex justify-between items-center mb-8">
+                            <h3 className="text-xl md:text-2xl font-bold text-white flex items-center"><i className="fas fa-keyboard text-primary mr-3 text-3xl drop-shadow-md"></i> {data.title}</h3>
+                            <span className={`text-xs font-mono font-bold px-4 py-2 rounded-full shadow-inner ${wordCount >= data.minLength ? 'bg-success/20 text-success border border-success/40' : 'bg-danger/20 text-danger border border-danger/40'}`}>
+                                WORDS: {wordCount} / {data.minLength} MIN
+                            </span>
+                        </div>
+                        <p className="text-gray-400 text-sm md:text-base mb-6 italic bg-black/20 p-4 rounded-xl border-l-2 border-primary">{data.prompt}</p>
+                        
+                        <div className="flex-1 relative">
+                            {isSaving && (
+                                <div className="absolute inset-0 z-10 bg-void/90 backdrop-blur-md flex flex-col items-center justify-center rounded-xl border border-primary/50 shadow-[0_0_50px_rgba(16,185,129,0.2)]">
+                                    <i className="fas fa-circle-notch fa-spin text-6xl text-primary mb-6 drop-shadow-[0_0_10px_rgba(16,185,129,0.8)]"></i>
+                                    <p className="text-primary font-mono font-bold tracking-[0.3em] uppercase text-sm animate-pulse">Encrypting Database...</p>
+                                </div>
+                            )}
+                            <textarea 
+                                value={text}
+                                onChange={(e) => setText(e.target.value)}
+                                className="w-full h-full bg-black/50 border border-border rounded-xl p-8 text-gray-200 font-mono text-lg resize-none focus:outline-none focus:border-primary/60 transition-colors leading-relaxed shadow-inner"
+                                placeholder="> Begin typing your entry here..."
+                                spellCheck="false"
+                                disabled={isSaving}
+                            ></textarea>
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                        <button 
+                            onClick={handleSave} 
+                            disabled={!isReady || isSaving}
+                            className="px-10 py-4 bg-primary text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-success disabled:opacity-30 disabled:hover:bg-primary transition-all flex items-center gap-3 shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:scale-105"
+                        >
+                            Save Log <i className="fas fa-save"></i>
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // THE DILEMMA BOARD
+        const DilemmaModule = ({ data, moduleInfo, onComplete, onXP }) => {
+            const [step, setStep] = useState(0);
+
+            const handleNext = () => {
+                onXP(100);
+                if (step + 1 < data.length) setStep(s => s + 1);
+                else onComplete();
+            };
+
+            return (
+                <div className="flex flex-col h-full animate-in fade-in duration-700 max-w-5xl mx-auto w-full justify-center">
+                    <SectionHeader title={moduleInfo.title} subtitle={moduleInfo.subtitle} progress={`Debate 0${step + 1} / 0${data.length}`} />
+                    
+                    <div className="glass-panel p-10 md:p-14 rounded-3xl w-full mb-10 text-center relative overflow-hidden shadow-2xl">
+                        <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-success via-gray-600 to-danger"></div>
+                        <h3 className="text-3xl md:text-4xl font-light text-white mb-14 italic leading-relaxed drop-shadow-md">"{data[step].statement}"</h3>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                            <div className="bg-success/10 border border-success/30 p-8 rounded-2xl text-left hover:bg-success/20 transition-colors shadow-lg">
+                                <div className="flex items-center gap-4 mb-6 border-b border-success/20 pb-4">
+                                    <div className="w-12 h-12 rounded-full bg-success flex items-center justify-center text-void text-2xl shadow-[0_0_15px_rgba(52,211,153,0.5)]"><i className="fas fa-thumbs-up"></i></div>
+                                    <h4 className="text-2xl font-black text-success uppercase tracking-widest drop-shadow-md">Agree</h4>
+                                </div>
+                                <p className="text-xs text-gray-400 uppercase tracking-widest font-bold mb-2">Speaking Starter</p>
+                                <p className="font-mono text-lg text-white bg-black/30 p-4 rounded-xl">"{data[step].agreeStarter}"</p>
+                            </div>
+
+                            <div className="bg-danger/10 border border-danger/30 p-8 rounded-2xl text-left hover:bg-danger/20 transition-colors shadow-lg">
+                                <div className="flex items-center gap-4 mb-6 border-b border-danger/20 pb-4">
+                                    <div className="w-12 h-12 rounded-full bg-danger flex items-center justify-center text-white text-2xl shadow-[0_0_15px_rgba(239,68,68,0.5)]"><i className="fas fa-thumbs-down"></i></div>
+                                    <h4 className="text-2xl font-black text-danger uppercase tracking-widest drop-shadow-md">Disagree</h4>
+                                </div>
+                                <p className="text-xs text-gray-400 uppercase tracking-widest font-bold mb-2">Speaking Starter</p>
+                                <p className="font-mono text-lg text-white bg-black/30 p-4 rounded-xl">"{data[step].disagreeStarter}"</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex justify-center">
+                        <button onClick={handleNext} className="px-10 py-4 bg-white text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-gray-200 transition-all flex items-center gap-3 shadow-[0_0_20px_rgba(255,255,255,0.1)] hover:scale-105">
+                            {step + 1 < data.length ? 'Next Dilemma' : 'Conclude Board'} <i className="fas fa-arrow-right"></i>
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // ROLEPLAY ARENA
+        const RoleplayModule = ({ data, moduleInfo, onComplete, onXP }) => {
+            const [step, setStep] = useState(0);
+
+            const handleNext = () => {
+                onXP(200);
+                if (step + 1 < data.length) setStep(s => s + 1);
+                else onComplete();
+            };
+
+            return (
+                <div className="flex flex-col h-full animate-in fade-in duration-700 max-w-5xl mx-auto w-full justify-center">
+                    <SectionHeader title={moduleInfo.title} subtitle={moduleInfo.subtitle} progress={`Scenario 0${step + 1} / 0${data.length}`} />
+                    
+                    <div className="bg-stt/10 border border-stt/30 p-8 md:p-10 rounded-3xl mb-10 text-center stt-glow shadow-2xl">
+                        <h3 className="text-2xl md:text-3xl font-black text-white mb-3 tracking-tight">{data[step].title}</h3>
+                        <p className="text-gray-300 font-light text-lg italic">"{data[step].context}"</p>
+                    </div>
+
+                    <div className="flex flex-col md:flex-row gap-8 mb-10 h-full md:h-[350px]">
+                        {/* Role A */}
+                        <div className="flex-1 glass-panel border-l-4 border-l-primary p-8 rounded-3xl flex flex-col relative overflow-hidden shadow-xl hover:-translate-y-1 transition-transform">
+                            <div className="absolute top-[-20px] right-[-20px] text-8xl text-primary opacity-5 transform rotate-12"><i className="fas fa-user-circle"></i></div>
+                            <div className="mb-6 relative z-10 border-b border-primary/20 pb-4">
+                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">Role A</p>
+                                <h4 className="text-2xl md:text-3xl font-black text-primary drop-shadow-md">{data[step].roleA.name}</h4>
+                            </div>
+                            <p className="text-base text-gray-200 mb-6 italic relative z-10 leading-relaxed">"{data[step].roleA.desc}"</p>
+                            
+                            <div className="mt-auto bg-void/80 p-5 rounded-xl border border-border relative z-10 shadow-inner">
+                                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold mb-2">Your Starter</p>
+                                <p className="font-mono text-white text-base leading-relaxed">"{data[step].roleA.starter}"</p>
+                            </div>
+                        </div>
+
+                        {/* VS Badge */}
+                        <div className="hidden md:flex flex-col justify-center items-center -mx-6 z-10">
+                            <div className="w-16 h-16 bg-void border-2 border-border rounded-full flex items-center justify-center text-gray-400 font-black text-xl italic shadow-[0_0_30px_rgba(0,0,0,0.8)]">VS</div>
+                        </div>
+
+                        {/* Role B */}
+                        <div className="flex-1 glass-panel border-l-4 border-l-accent p-8 rounded-3xl flex flex-col relative overflow-hidden shadow-xl hover:-translate-y-1 transition-transform">
+                            <div className="absolute top-[-20px] right-[-20px] text-8xl text-accent opacity-5 transform -rotate-12"><i className="fas fa-user-astronaut"></i></div>
+                            <div className="mb-6 relative z-10 border-b border-accent/20 pb-4">
+                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mb-1">Role B</p>
+                                <h4 className="text-2xl md:text-3xl font-black text-accent drop-shadow-md">{data[step].roleB.name}</h4>
+                            </div>
+                            <p className="text-base text-gray-200 mb-6 italic relative z-10 leading-relaxed">"{data[step].roleB.desc}"</p>
+                            
+                            <div className="mt-auto bg-void/80 p-5 rounded-xl border border-border relative z-10 shadow-inner">
+                                <p className="text-[10px] text-gray-400 uppercase tracking-widest font-bold mb-2">Your Starter</p>
+                                <p className="font-mono text-white text-base leading-relaxed">"{data[step].roleB.starter}"</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex justify-center">
+                        <button onClick={handleNext} className="px-12 py-5 bg-stt text-void text-sm font-bold uppercase tracking-widest rounded-full hover:bg-yellow-400 transition-all flex items-center gap-3 shadow-[0_0_30px_rgba(251,191,36,0.3)] hover:scale-105">
+                            {step + 1 < data.length ? 'Next Scenario' : 'Conclude Roleplay'} <i className="fas fa-handshake text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        // ==========================================
+        // MAIN APPLICATION
+        // ==========================================
+
+        function App() {
+            const [status, setStatus] = useState('teacher-guide'); 
+            const [currentModIdx, setCurrentModIdx] = useState(0);
+            const [globalXP, setGlobalXP] = useState(0);
+            const [isDashboardOpen, setIsDashboardOpen] = useState(false);
+            const [completedMods, setCompletedMods] = useState([]);
+            
+            const [isNotesOpen, setIsNotesOpen] = useState(false);
+            const [teacherNotes, setTeacherNotes] = useState("• ");
+            const [isFullscreen, setIsFullscreen] = useState(false);
+
+            const handleXP = (amount) => setGlobalXP(prev => prev + amount);
+
+            const toggleFullscreen = () => {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(err => console.log(err));
+                    setIsFullscreen(true);
+                } else {
+                    document.exitFullscreen();
+                    setIsFullscreen(false);
+                }
+            };
+
+            const startSequence = (index = 0) => {
+                setCurrentModIdx(index);
+                setStatus('active');
+                setIsDashboardOpen(false);
+            };
+
+            const handleModuleComplete = () => {
+                const modId = MODULES[currentModIdx].id;
+                if (!completedMods.includes(modId)) setCompletedMods([...completedMods, modId]);
+
+                if (currentModIdx + 1 < MODULES.length) {
+                    setCurrentModIdx(prev => prev + 1);
+                } else {
+                    setStatus('completion');
+                }
+            };
+
+            const CurrentModule = MODULES[currentModIdx];
+
+            return (
+                <div className="h-screen w-screen flex flex-col relative bg-void">
+                    
+                    {/* GLOBAL BACKGROUND EMERALD GLOW */}
+                    <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
+                        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-primary/10 blur-[120px] rounded-full mix-blend-screen opacity-40 animate-pulse-glow"></div>
+                        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-accent/10 blur-[120px] rounded-full mix-blend-screen opacity-30 animate-pulse-glow" style={{animationDelay: '1.5s'}}></div>
+                        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMSIgY3k9IjEiIHI9IjEiIGZpbGw9InJnYmEoMTYsMTg1LDEyOSwwLjAyKSIvPjwvc3ZnPg==')] opacity-50"></div>
+                    </div>
+
+                    {/* TEACHER GUIDE OVERLAY */}
+                    {status === 'teacher-guide' && (
+                        <TeacherGuide onStartClass={() => setStatus('home')} />
+                    )}
+
+                    {/* TOP NAVIGATION BAR */}
+                    {status !== 'teacher-guide' && (
+                        <header className="h-16 md:h-20 border-b border-border bg-void/80 backdrop-blur-md flex items-center justify-between px-6 md:px-8 relative z-50 shadow-lg">
+                            <div className="flex items-center gap-4 md:gap-6">
+                                <button onClick={() => setIsDashboardOpen(!isDashboardOpen)} className="text-gray-400 hover:text-white transition-colors text-xl">
+                                    <i className={`fas ${isDashboardOpen ? 'fa-times' : 'fa-bars'}`}></i>
+                                </button>
+                                <div className="flex flex-col">
+                                    <WolfLogo />
+                                </div>
+                            </div>
+                            
+                            {status === 'active' && (
+                                <div className="hidden md:flex items-center gap-2 text-xs font-mono text-gray-400 uppercase tracking-widest absolute left-1/2 transform -translate-x-1/2">
+                                    <span>Sequence:</span>
+                                    <span className="text-white bg-black/50 px-4 py-1.5 rounded-full border border-border shadow-inner font-bold">
+                                        {String(currentModIdx + 1).padStart(2, '0')} / {String(MODULES.length).padStart(2, '0')}
+                                    </span>
+                                </div>
+                            )}
+
+                            <div className="flex items-center gap-4 md:gap-6">
+                                <button onClick={toggleFullscreen} className="text-gray-400 hover:text-white transition-colors hidden sm:block" title="Toggle Fullscreen">
+                                    <i className={`fas ${isFullscreen ? 'fa-compress' : 'fa-expand'}`}></i>
+                                </button>
+                                <div className="flex items-center gap-2 md:gap-3 bg-black/50 px-5 py-2 rounded-full border border-border shadow-inner">
+                                    <span className="text-[10px] md:text-xs font-bold text-gray-500 uppercase tracking-widest hidden sm:block">Class XP</span>
+                                    <span className="text-base md:text-lg font-black text-primary drop-shadow-md">{globalXP}</span>
+                                </div>
+                            </div>
+                        </header>
+                    )}
+
+                    {/* RETRACTABLE DASHBOARD (SIDEBAR) */}
+                    <div className={`fixed inset-y-0 left-0 w-80 bg-void/95 backdrop-blur-2xl border-r border-border z-40 transform transition-transform duration-500 ease-in-out pt-20 shadow-[10px_0_30px_rgba(0,0,0,0.5)] ${isDashboardOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+                        <div className="p-8 h-full flex flex-col">
+                            <h3 className="text-xs font-bold text-gray-500 uppercase tracking-[0.2em] mb-6 border-b border-border pb-2">Mission Curriculum</h3>
+                            <div className="flex-1 overflow-y-auto space-y-3 hide-scroll pr-2">
+                                {MODULES.map((mod, idx) => {
+                                    const isDone = completedMods.includes(mod.id);
+                                    const isActive = status === 'active' && currentModIdx === idx;
+                                    return (
+                                        <button 
+                                            key={mod.id}
+                                            onClick={() => startSequence(idx)}
+                                            className={`w-full text-left p-4 rounded-xl transition-all duration-300 border ${isActive ? 'bg-primary/20 border-primary/50 shadow-[0_0_20px_rgba(16,185,129,0.2)]' : 'bg-black/30 border-border hover:bg-glass hover:border-primary/30'}`}
+                                        >
+                                            <div className="flex items-center justify-between mb-1">
+                                                <span className={`text-sm font-bold ${isActive ? 'text-primary' : 'text-gray-300'}`}>{mod.title}</span>
+                                                {isDone && <i className="fas fa-check text-success text-xs"></i>}
+                                            </div>
+                                            <span className="text-xs font-mono text-gray-500">{mod.subtitle}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            <div className="pt-6 border-t border-border mt-auto">
+                                <button onClick={() => {setStatus('home'); setIsDashboardOpen(false);}} className="w-full py-4 bg-black/50 border border-border rounded-xl text-xs font-bold uppercase tracking-widest text-gray-400 hover:text-white hover:border-danger hover:bg-danger/10 transition-all">
+                                    Abort Mission
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* MAIN CONTENT AREA */}
+                    {status !== 'teacher-guide' && (
+                        <main className="flex-1 relative z-10 overflow-hidden flex flex-col">
+                            
+                            {/* HOME SCREEN */}
+                            {status === 'home' && (
+                                <div className="flex-1 flex flex-col items-center justify-center p-8 animate-in fade-in duration-1000">
+                                    <div className="w-24 h-24 bg-primary/20 rounded-full flex items-center justify-center mb-8 border-2 border-primary/50 shadow-[0_0_40px_rgba(16,185,129,0.3)]">
+                                        <i className="fas fa-hourglass-half text-4xl text-primary drop-shadow-md"></i>
+                                    </div>
+                                    <p className="text-primary text-sm font-bold uppercase tracking-[0.3em] mb-4 text-center">Level A1+ • Elite Sequence</p>
+                                    <h1 className="text-6xl md:text-8xl font-black tracking-tighter text-white text-center max-w-5xl mb-8 leading-tight drop-shadow-2xl">
+                                        The Time Machine
+                                    </h1>
+                                    <p className="text-gray-400 font-light text-xl text-center max-w-2xl mb-16 leading-relaxed">
+                                        Compare your daily routines with your past events. Master the transition between Present Simple and Past Simple, write digital diaries, and solve audio mysteries.
+                                    </p>
+                                    
+                                    <button onClick={() => startSequence(0)} className="group relative px-14 py-6 bg-primary text-void rounded-full font-black uppercase tracking-[0.2em] text-sm overflow-hidden transition-all hover:scale-105 shadow-[0_0_40px_rgba(16,185,129,0.4)] hover:shadow-[0_0_60px_rgba(16,185,129,0.6)]">
+                                        <span className="relative z-10 flex items-center gap-3">Initialize OS <i className="fas fa-power-off text-lg"></i></span>
+                                        <div className="absolute inset-0 bg-success transform scale-x-0 origin-left group-hover:scale-x-100 transition-transform duration-500 ease-out z-0"></div>
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* ACTIVE MODULE CONTAINER */}
+                            {status === 'active' && (
+                                <div className="flex-1 p-6 md:p-12 overflow-y-auto hide-scroll flex flex-col">
+                                    {CurrentModule.type === 'icebreaker' && <IcebreakerModule key={CurrentModule.id} data={CurrentModule.data} moduleInfo={CurrentModule} onComplete={handleModuleComplete} onXP={handleXP} />}
+                                    {CurrentModule.type === 'concept' && <ConceptModule key={CurrentModule.id} data={CurrentModule.data} moduleInfo={CurrentModule} onComplete={handleModuleComplete} onXP={handleXP} />}
+                                    {CurrentModule.type === 'quiz' && <QuizModule key={CurrentModule.id} data={CurrentModule.data} moduleInfo={CurrentModule} onComplete={handleModuleComplete} onXP={handleXP} />}
+                                    {CurrentModule.type === 'reading' && <ReadingModule key={CurrentModule.id} data={CurrentModule.data} moduleInfo={CurrentModule} onComplete={handleModuleComplete} onXP={handleXP} />}
+                                    {CurrentModule.type === 'audio' && <AudioLogModule key={CurrentModule.id} data={CurrentModule.data} moduleInfo={CurrentModule} onComplete={handleModuleComplete} onXP={handleXP} />}
+                                    {CurrentModule.type === 'diary' && <DiaryModule key={CurrentModule.id} data={CurrentModule.data} moduleInfo={CurrentModule} onComplete={handleModuleComplete} onXP={handleXP} />}
+                                    {CurrentModule.type === 'dilemma' && <DilemmaModule key={CurrentModule.id} data={CurrentModule.data} moduleInfo={CurrentModule} onComplete={handleModuleComplete} onXP={handleXP} />}
+                                    {CurrentModule.type === 'roleplay' && <RoleplayModule key={CurrentModule.id} data={CurrentModule.data} moduleInfo={CurrentModule} onComplete={handleModuleComplete} onXP={handleXP} />}
+                                </div>
+                            )}
+
+                            {/* COMPLETION SCREEN */}
+                            {status === 'completion' && (
+                                <div className="flex-1 flex flex-col items-center justify-center p-8 animate-in zoom-in-95 duration-1000">
+                                    <div className="w-32 h-32 rounded-full border-4 border-success flex items-center justify-center mb-8 bg-success/10 text-success text-6xl shadow-[0_0_80px_rgba(16,185,129,0.5)]">
+                                        <i className="fas fa-check drop-shadow-lg"></i>
+                                    </div>
+                                    <h1 className="text-5xl md:text-6xl font-black tracking-tight text-white text-center mb-6 drop-shadow-lg">Classroom OS Halted</h1>
+                                    <p className="text-gray-300 font-light text-center max-w-2xl mb-14 text-xl leading-relaxed">All curriculum modules successfully executed. Present and Past logic parameters are fully optimized in your neural network.</p>
+                                    
+                                    <div className="glass-panel rounded-3xl p-12 mb-14 flex gap-16 md:gap-24 text-center border-border shadow-2xl relative overflow-hidden">
+                                        <div className="absolute top-0 left-0 w-full h-1.5 bg-gradient-to-r from-primary to-accent"></div>
+                                        <div>
+                                            <p className="text-sm text-gray-400 uppercase tracking-widest mb-3 font-bold">Total Class XP</p>
+                                            <p className="text-5xl md:text-6xl font-black text-primary drop-shadow-[0_0_15px_rgba(16,185,129,0.5)]">{globalXP}</p>
+                                        </div>
+                                        <div className="w-px bg-border"></div>
+                                        <div>
+                                            <p className="text-sm text-gray-400 uppercase tracking-widest mb-3 font-bold">Modules Cleared</p>
+                                            <p className="text-5xl md:text-6xl font-black text-white drop-shadow-md">{MODULES.length}/{MODULES.length}</p>
+                                        </div>
+                                    </div>
+
+                                    <button onClick={() => setStatus('home')} className="px-12 py-5 border-2 border-border rounded-full text-sm font-bold uppercase tracking-widest text-white hover:bg-white hover:text-void transition-all hover:scale-105 shadow-xl">
+                                        Return to Root
+                                    </button>
+                                </div>
+                            )}
+                        </main>
+                    )}
+
+                    {/* TEACHER HUD (Live Whiteboard Panel) */}
+                    <div className={`fixed top-16 md:top-20 right-0 h-[calc(100vh-64px)] md:h-[calc(100vh-80px)] w-full md:w-[400px] bg-void/95 backdrop-blur-3xl border-l border-border z-50 transform transition-transform duration-500 ease-in-out flex flex-col shadow-[-20px_0_50px_rgba(0,0,0,0.6)] ${isNotesOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+                        <div className="p-8 border-b border-border flex justify-between items-center bg-black/60 relative overflow-hidden">
+                            <div className="absolute top-0 left-0 w-full h-1 bg-primary"></div>
+                            <h3 className="text-sm font-black text-primary uppercase tracking-widest flex items-center gap-3"><i className="fas fa-edit text-xl"></i> Live Class Notes</h3>
+                            <button onClick={() => setIsNotesOpen(false)} className="text-gray-400 hover:text-white w-10 h-10 flex items-center justify-center rounded-full bg-white/5 hover:bg-danger/80 hover:text-white transition-colors"><i className="fas fa-times text-lg"></i></button>
+                        </div>
+                        <div className="flex-1 p-8 relative">
+                            <textarea 
+                                value={teacherNotes}
+                                onChange={(e) => setTeacherNotes(e.target.value)}
+                                className="w-full h-full bg-black/30 text-white font-mono text-lg resize-none focus:outline-none placeholder-gray-600 leading-relaxed border border-transparent focus:border-primary/30 p-4 rounded-xl transition-colors shadow-inner"
+                                placeholder="> Type live vocabulary, error corrections, or brainstorm ideas here..."
+                                spellCheck="false"
+                            ></textarea>
+                            <div className="absolute bottom-10 right-10 text-[10px] text-primary/50 font-mono uppercase tracking-widest">Teacher Output Mode // Active</div>
+                        </div>
+                    </div>
+
+                    {/* FLOATING ACTION BUTTON (Toggle Teacher HUD) */}
+                    {status !== 'teacher-guide' && (
+                        <button 
+                            onClick={() => setIsNotesOpen(!isNotesOpen)}
+                            className={`fixed bottom-8 right-8 w-16 h-16 rounded-full flex items-center justify-center text-2xl shadow-[0_0_40px_rgba(16,185,129,0.5)] transition-all z-[60] border-2 ${isNotesOpen ? 'bg-primary text-void border-primary scale-90' : 'bg-void border-primary text-primary hover:bg-primary hover:text-void hover:scale-110'}`}
+                            title="Toggle Teacher Whiteboard"
+                        >
+                            <i className={`fas ${isNotesOpen ? 'fa-times' : 'fa-pen'}`}></i>
+                        </button>
+                    )}
+
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
